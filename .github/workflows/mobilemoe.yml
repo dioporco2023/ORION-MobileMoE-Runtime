@@ -20,12 +20,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
-          NDK="$SDK/ndk/28.2.13676358"
-          if [[ ! -f "$NDK/source.properties" ]]; then
-            sdkmanager --install 'ndk;28.2.13676358'
+          mkdir -p logs
+          exec > >(tee logs/ndk.log) 2>&1
+          NDK="$RUNNER_TEMP/android-ndk-r28c"
+          ZIP="$RUNNER_TEMP/android-ndk-r28c-linux.zip"
+          if [[ ! -f "$NDK/build/cmake/android.toolchain.cmake" ]]; then
+            curl --fail --location --retry 3 --output "$ZIP" https://dl.google.com/android/repository/android-ndk-r28c-linux.zip
+            echo "a7b54a5de87fecd125a17d54f73c446199e72a64  $ZIP" | sha1sum -c -
+            unzip -q "$ZIP" -d "$RUNNER_TEMP"
+            rm -f "$ZIP"
           fi
           test -f "$NDK/build/cmake/android.toolchain.cmake"
+          cat "$NDK/source.properties"
           echo "ANDROID_NDK=$NDK" >> "$GITHUB_ENV"
       - name: Compile native ARM64 runtime
         shell: bash
