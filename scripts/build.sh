@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; echo "BUILD ERROR: line $LINENO, exit $rc: $BASH_COMMAND" >&2; exit "$rc"' ERR
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 : "${ANDROID_NDK:?Impostare ANDROID_NDK alla directory NDK r28c}"
 JOBS=${JOBS:-4}
@@ -12,7 +13,19 @@ if [[ ! -d "$WORK/executorch/.git" ]]; then
   git clone --branch v1.6.0 --recurse-submodules --shallow-submodules --depth 1 https://github.com/pytorch/executorch.git "$WORK/executorch"
 fi
 cd "$WORK/executorch"
-[[ $(git describe --tags --exact-match HEAD) == v1.6.0 ]]
+echo "=== Verify ExecuTorch release ==="
+git rev-parse HEAD
+if ! git rev-parse --verify 'refs/tags/v1.6.0^{commit}' >/dev/null 2>&1; then
+  git fetch --depth 1 origin refs/tags/v1.6.0:refs/tags/v1.6.0
+fi
+EXPECTED=$(git rev-parse 'refs/tags/v1.6.0^{commit}')
+ACTUAL=$(git rev-parse HEAD)
+if [[ "$ACTUAL" != "$EXPECTED" ]]; then
+  echo "Version mismatch: HEAD=$ACTUAL expected=$EXPECTED" >&2
+  exit 1
+fi
+echo "ExecuTorch v1.6.0 verified: $ACTUAL"
+echo "=== Configure Android ARM64 ==="
 TORCH_CMAKE=$(python -c 'import torch; print(torch.utils.cmake_prefix_path)')
 TORCH_LIB=$(python -c 'import torch,pathlib; print(pathlib.Path(torch.__file__).parent / "lib/libtorch.so")')
 PYTHON=$(command -v python)
